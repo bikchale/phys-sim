@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use raylib::prelude::*;
 use rand::RngExt;
 
-use crate::engine::ElementType::DynamicSolid;
+use crate::engine::ElementType::{DynamicSolid, StaticSolid};
 
 #[derive(PartialEq, Clone)]
 pub enum ElementType {
@@ -28,6 +28,7 @@ pub struct World {
   pub pos: Vec<Vector2>,
   pub prev_pos: Vec<Vector2>,
   pub kind: Vec<ElementType>,
+  pub inv_mass: Vec<f32>,
 
   // bonds
   pub a: Vec<usize>,
@@ -50,6 +51,7 @@ impl World {
       pos: Vec::new(),
       prev_pos: Vec::new(),
       kind: Vec::new(),
+      inv_mass: Vec::new(),
       a: Vec::new(),
       b: Vec::new(),
       rest_length: Vec::new(),
@@ -101,10 +103,16 @@ impl World {
     let idx = self.pos.len();
     self.pos.push(pos);
     self.prev_pos.push(pos);
+    if matches!(&element, ElementType::StaticSolid) {
+      self.inv_mass.push(0.0); // immovable
+    } else {
+      self.inv_mass.push(1.0); // default mass
+    }
     self.kind.push(element);
     let cell = self.cell_coords(pos);
     self.map.entry(cell).or_default().push(idx);
   }
+
   pub fn physics(&mut self, substeps: u32, gravity: f32) {
     let substeps_f = substeps as f32;
     let sub_gravity = gravity / (substeps_f * substeps_f);
@@ -135,7 +143,7 @@ impl World {
 
       // self.solve_bonds();
       // self.update_grid();
-      // self.solve_collisions();
+      self.solve_collisions();
       // self.constrain_to_bounds();
     }
   }
@@ -144,5 +152,47 @@ impl World {
 //  fn solve_bonds(&mut self) {
 //    
 //  }
-}
+  pub fn solve_collisions(&mut self) {
+	let min_dist = self.bond_diameter;
+	let min_dist_sq = min_dist * min_dist;
 
+    for idx in 0..self.pos.len() {
+      let pos_a = self.pos[idx];
+      let (cx, cy) = self.cell_coords(pos_a);
+
+      for dx in -1..=1 {
+        for dy in -1..=1 {
+          if let Some(indices) = self.map.get(&(cx + dx, cy + dy)) {
+            for &other_idx in indices {
+              if idx >= other_idx {
+                continue
+              }
+
+							// get og vector &  dist
+							let delta = self.pos[idx] - self.pos[other_idx];
+							let dist_sq = delta.x * delta.x + delta.y * delta.y;
+
+							// check if too close && not the same
+							if dist_sq < min_dist_sq && dist_sq > 0.0001 {
+								let dist = dist_sq.sqrt();
+								let overlap = min_dist - dist;
+								let normal = delta / Vector2 {x: dist, y: dist}; // puush direction
+
+								// push based on inv_mass
+								let inv_mass_a = self.inv_mass[idx];
+								let inv_mass_b = self.inv_mass[other_idx];
+								let total_inv_mass = inv_mass_a + inv_mass_b;
+
+								if total_inv_mass > 0.0 {
+									let push = normal * (overlap / total_inv_mass);
+									self.pos[idx] += push * inv_mass_a;
+									self.pos[other_idx] -= push * inv_mass_b;
+								}
+							}
+            }
+          }
+        }
+      }
+    }
+  }
+}
