@@ -12,6 +12,7 @@ fn main() {
 
   let mut world = World::new(BOND_RADIUS);
   let mut brush_kind = ElementType::StaticSolid;
+  let mut paused = false;
 
   let (mut rl, thread) = raylib::init()
     .size(640, 480)
@@ -24,8 +25,8 @@ fn main() {
     let mut d = rl.begin_drawing(&thread);
     d.clear_background(Color::BLACK);
 
-
-    world.update_grid();
+    // check if pause button pressed
+    if d.is_key_pressed(KeyboardKey::KEY_SPACE) { paused = !paused; }
 
     // change element types for brush
     if d.is_key_pressed(KeyboardKey::KEY_A) {
@@ -52,7 +53,10 @@ fn main() {
     }
 
     // physics
-    world.physics(SUBSTEPS, GRAVITY);
+    if !paused {
+      world.update_grid();
+      world.physics(SUBSTEPS, GRAVITY);
+    }
 
     for (idx, dot) in world.pos.iter().enumerate() {
       d.draw_circle(
