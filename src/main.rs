@@ -79,6 +79,17 @@ fn main() {
       );
     }
 
+    // render bonds
+    for idx in 0..world.a.len() {
+      d.draw_line(
+        world.pos[world.a[idx]].x as i32, 
+        world.pos[world.a[idx]].y as i32, 
+        world.pos[world.b[idx]].x as i32, 
+        world.pos[world.b[idx]].y as i32, 
+        Color::WHEAT
+      );
+    }
+
     // draw brush outline so you can see its size
     d.draw_circle_lines(
       mouse_pos.x as i32,

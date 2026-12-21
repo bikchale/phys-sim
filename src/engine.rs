@@ -29,6 +29,7 @@ pub struct World {
   pub prev_pos: Vec<Vector2>,
   pub kind: Vec<ElementType>,
   pub inv_mass: Vec<f32>,
+  pub temperature: Vec<f32>,
 
   // bonds
   pub a: Vec<usize>,
@@ -52,6 +53,7 @@ impl World {
       prev_pos: Vec::new(),
       kind: Vec::new(),
       inv_mass: Vec::new(),
+      temperature: Vec::new(),
       a: Vec::new(),
       b: Vec::new(),
       rest_length: Vec::new(),
@@ -103,6 +105,7 @@ impl World {
     let idx = self.pos.len();
     let is_dynamic = element == ElementType::DynamicSolid;
 
+    // push new dot
     self.pos.push(pos);
     self.prev_pos.push(pos);
     self.inv_mass.push(if element == ElementType::StaticSolid {
@@ -111,6 +114,7 @@ impl World {
       1.0
     });
     self.kind.push(element);
+    self.temperature.push(22.0);
 
     let cell = self.cell_coords(pos);
 
@@ -167,7 +171,7 @@ impl World {
         // water physics
         if self.kind[idx] == ElementType::Liquid {
           self.pos[idx] += Vector2 {
-            x: rand::random_range(-0.1..=0.1),
+            x: rand::random_range(-0.1..=0.1) / substeps_f,
             y: 0.0,
           }
         }
