@@ -1,6 +1,6 @@
-use std::collections::HashMap;
-use raylib::prelude::*;
 use rand::RngExt;
+use raylib::prelude::*;
+use std::collections::HashMap;
 
 use crate::engine::ElementType::{DynamicSolid, StaticSolid};
 
@@ -10,7 +10,7 @@ pub enum ElementType {
   StaticSolid,
   Powder,
   Liquid,
-  Gas
+  Gas,
 }
 
 pub fn get_colour(elem: &ElementType) -> Color {
@@ -19,7 +19,7 @@ pub fn get_colour(elem: &ElementType) -> Color {
     ElementType::StaticSolid => return Color::GRAY,
     ElementType::Powder => return Color::YELLOW,
     ElementType::Liquid => return Color::BLUE,
-    ElementType::Gas => return Color::LIGHTGRAY
+    ElementType::Gas => return Color::LIGHTGRAY,
   };
 }
 
@@ -120,14 +120,16 @@ impl World {
     for _ in 0..substeps {
       // mmm physics
       for idx in 0..self.pos.len() {
-        if self.kind[idx] == ElementType::StaticSolid { continue; }
+        if self.kind[idx] == ElementType::StaticSolid {
+          continue;
+        }
         let vel = self.pos[idx] - self.prev_pos[idx];
         self.prev_pos[idx] = self.pos[idx];
         // gas physics
         if self.kind[idx] == ElementType::Gas {
           self.pos[idx] += Vector2 {
             x: rand::random_range(-1.0..=1.0),
-            y: rand::random_range(-1.0..=1.0) - 0.01 // moves upward randomly
+            y: rand::random_range(-1.0..=1.0) - 0.01, // moves upward randomly
           };
           continue;
         }
@@ -135,10 +137,14 @@ impl World {
         if self.kind[idx] == ElementType::Liquid {
           self.pos[idx] += Vector2 {
             x: rand::random_range(-0.1..=0.1),
-            y: 0.0
+            y: 0.0,
           }
         }
-        self.pos[idx] += vel + Vector2 { x: 0.0, y: sub_gravity };
+        self.pos[idx] += vel
+          + Vector2 {
+            x: 0.0,
+            y: sub_gravity,
+          };
       }
 
       // self.solve_bonds();
@@ -149,12 +155,12 @@ impl World {
   }
 
   // other physics functions
-//  fn solve_bonds(&mut self) {
-//    
-//  }
+  //  fn solve_bonds(&mut self) {
+  //
+  //  }
   pub fn solve_collisions(&mut self) {
-	let min_dist = self.bond_diameter;
-	let min_dist_sq = min_dist * min_dist;
+    let min_dist = self.bond_diameter;
+    let min_dist_sq = min_dist * min_dist;
 
     for idx in 0..self.pos.len() {
       let pos_a = self.pos[idx];
@@ -165,30 +171,30 @@ impl World {
           if let Some(indices) = self.map.get(&(cx + dx, cy + dy)) {
             for &other_idx in indices {
               if idx >= other_idx {
-                continue
+                continue;
               }
 
-							// get og vector &  dist
-							let delta = self.pos[idx] - self.pos[other_idx];
-							let dist_sq = delta.x * delta.x + delta.y * delta.y;
+              // get og vector &  dist
+              let delta = self.pos[idx] - self.pos[other_idx];
+              let dist_sq = delta.x * delta.x + delta.y * delta.y;
 
-							// check if too close && not the same
-							if dist_sq < min_dist_sq && dist_sq > 0.0001 {
-								let dist = dist_sq.sqrt();
-								let overlap = min_dist - dist;
-								let normal = delta / Vector2 {x: dist, y: dist}; // puush direction
+              // check if too close && not the same
+              if dist_sq < min_dist_sq && dist_sq > 0.0001 {
+                let dist = dist_sq.sqrt();
+                let overlap = min_dist - dist;
+                let normal = delta / Vector2 { x: dist, y: dist }; // puush direction
 
-								// push based on inv_mass
-								let inv_mass_a = self.inv_mass[idx];
-								let inv_mass_b = self.inv_mass[other_idx];
-								let total_inv_mass = inv_mass_a + inv_mass_b;
+                // push based on inv_mass
+                let inv_mass_a = self.inv_mass[idx];
+                let inv_mass_b = self.inv_mass[other_idx];
+                let total_inv_mass = inv_mass_a + inv_mass_b;
 
-								if total_inv_mass > 0.0 {
-									let push = normal * (overlap / total_inv_mass);
-									self.pos[idx] += push * inv_mass_a;
-									self.pos[other_idx] -= push * inv_mass_b;
-								}
-							}
+                if total_inv_mass > 0.0 {
+                  let push = normal * (overlap / total_inv_mass);
+                  self.pos[idx] += push * inv_mass_a;
+                  self.pos[other_idx] -= push * inv_mass_b;
+                }
+              }
             }
           }
         }
