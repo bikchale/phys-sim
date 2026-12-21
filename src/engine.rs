@@ -101,15 +101,46 @@ impl World {
 
   pub fn add_dot(&mut self, pos: Vector2, element: ElementType) {
     let idx = self.pos.len();
+    let is_dynamic = element == ElementType::DynamicSolid;
+
     self.pos.push(pos);
     self.prev_pos.push(pos);
-    if matches!(&element, ElementType::StaticSolid) {
-      self.inv_mass.push(0.0); // immovable
+    self.inv_mass.push(if element == ElementType::StaticSolid {
+      0.0
     } else {
-      self.inv_mass.push(1.0); // default mass
-    }
+      1.0
+    });
     self.kind.push(element);
+
     let cell = self.cell_coords(pos);
+
+    if is_dynamic {
+      let max_bond_dist = self.bond_diameter * 2.5;
+      let mut neighbors = Vec::new(); // temporary list
+
+      for dx in -1..=1 {
+        for dy in -1..=1 {
+          if let Some(indices) = self.map.get(&(cell.0 + dx, cell.1 + dy)) {
+            for &other_idx in indices {
+              if matches!(
+                self.kind[other_idx],
+                ElementType::DynamicSolid | ElementType::StaticSolid
+              ) {
+                let dist = (pos - self.pos[other_idx]).length();
+                if dist <= max_bond_dist {
+                  neighbors.push(other_idx);
+                }
+              }
+            }
+          }
+        }
+      }
+
+      for other_idx in neighbors {
+        self.add_bond(idx, other_idx, 1.0);
+      }
+    }
+
     self.map.entry(cell).or_default().push(idx);
   }
 
@@ -123,7 +154,7 @@ impl World {
         if self.kind[idx] == ElementType::StaticSolid {
           continue;
         }
-        let vel = self.pos[idx] - self.prev_pos[idx];
+        let vel = (self.pos[idx] - self.prev_pos[idx]) * 0.99;
         self.prev_pos[idx] = self.pos[idx];
         // gas physics
         if self.kind[idx] == ElementType::Gas {
@@ -147,7 +178,9 @@ impl World {
           };
       }
 
-      // self.solve_bonds();
+      for _ in 0..16 * substeps {
+        self.solve_bonds();
+      }
       // self.update_grid();
       self.solve_collisions();
       // self.constrain_to_bounds();
@@ -198,6 +231,44 @@ impl World {
             }
           }
         }
+      }
+    }
+  }
+
+  pub fn add_bond(&mut self, idx_a: usize, idx_b: usize, stiffness: f32) {
+    let dist = (self.pos[idx_a] - self.pos[idx_b]).length();
+    self.a.push(idx_a);
+    self.b.push(idx_b);
+    self.rest_length.push(dist);
+    self.stiffness.push(stiffness);
+  }
+
+  fn solve_bonds(&mut self) {
+    for i in 0..self.a.len() {
+      let idx_a = self.a[i];
+      let idx_b = self.b[i];
+
+      let delta = self.pos[idx_b] - self.pos[idx_a];
+      let dist = delta.length();
+      if dist < 0.0001 {
+        continue;
+      } // avoid divide-by-zero
+
+      // dist diff
+      let diff = (dist - self.rest_length[i]) / dist;
+
+      // cange movement based on inv_mass
+      let inv_mass_a = self.inv_mass[idx_a];
+      let inv_mass_b = self.inv_mass[idx_b];
+      let total_inv_mass = inv_mass_a + inv_mass_b;
+
+      if total_inv_mass > 0.0 {
+        let correction = delta * diff * self.stiffness[i] / Vector2 {
+          x: total_inv_mass,
+          y: total_inv_mass
+        };
+        self.pos[idx_a] += correction * inv_mass_a;
+        self.pos[idx_b] -= correction * inv_mass_b;
       }
     }
   }

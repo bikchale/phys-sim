@@ -5,15 +5,19 @@ use engine::*;
 fn main() {
   // --- CONSTANTS --- //
   const BOND_RADIUS: u32 = 4;
-  const SUBSTEPS: u32 = 4;
-  const GRAVITY: f32 = 0.35;
-  const FRAMERATE: u32 = 60;
+  const SUBSTEPS: u32    = 8;
+  const GRAVITY: f32     = 0.35;
+  const FRAMERATE: u32   = 60;
 
   let mut world = World::new(BOND_RADIUS);
   let mut brush_kind = ElementType::StaticSolid;
+  let mut brush_radius: f32 = 16.0; // starting brush size
   let mut paused = false;
 
-  let (mut rl, thread) = raylib::init().size(640, 480).title("Hello, World").build();
+  let (mut rl, thread) = raylib::init()
+    .size(640, 480)
+    .title("Hello, World")
+    .build();
 
   rl.set_target_fps(FRAMERATE);
 
@@ -22,32 +26,41 @@ fn main() {
     d.clear_background(Color::BLACK);
 
     // check if pause button pressed
-    if d.is_key_pressed(KeyboardKey::KEY_SPACE) {
-      paused = !paused;
-    }
+    if d.is_key_pressed(KeyboardKey::KEY_SPACE) { paused = !paused; }
 
     // change element types for brush
-    if d.is_key_pressed(KeyboardKey::KEY_A) {
-      brush_kind = ElementType::StaticSolid;
-    }
-    if d.is_key_pressed(KeyboardKey::KEY_S) {
-      brush_kind = ElementType::DynamicSolid;
-    }
-    if d.is_key_pressed(KeyboardKey::KEY_D) {
-      brush_kind = ElementType::Powder;
-    }
-    if d.is_key_pressed(KeyboardKey::KEY_F) {
-      brush_kind = ElementType::Liquid;
-    }
-    if d.is_key_pressed(KeyboardKey::KEY_G) {
-      brush_kind = ElementType::Gas;
+    if d.is_key_pressed(KeyboardKey::KEY_A) { brush_kind = ElementType::StaticSolid; }
+    if d.is_key_pressed(KeyboardKey::KEY_S) { brush_kind = ElementType::DynamicSolid; }
+    if d.is_key_pressed(KeyboardKey::KEY_D) { brush_kind = ElementType::Powder; }
+    if d.is_key_pressed(KeyboardKey::KEY_F) { brush_kind = ElementType::Liquid; }
+    if d.is_key_pressed(KeyboardKey::KEY_G) { brush_kind = ElementType::Gas; }
+
+    // resize brush with scroll wheel
+    let wheel = d.get_mouse_wheel_move();
+    if wheel != 0.0 {
+      brush_radius = (brush_radius + wheel * 4.0).clamp(world.bond_radius, 120.0);
     }
 
-    // draw new dots
+    // draw new dots in a circle
     let mouse_pos = d.get_mouse_position();
-    if d.is_mouse_button_down(MouseButton::MOUSE_BUTTON_LEFT) && world.is_clear_to_spawn(mouse_pos)
-    {
-      world.add_dot(mouse_pos, brush_kind.clone());
+    if d.is_mouse_button_down(MouseButton::MOUSE_BUTTON_LEFT) {
+      let step = world.bond_diameter as i32;
+      let r = brush_radius as i32;
+
+      for dy in (-r..=r).step_by(step as usize) {
+        for dx in (-r..=r).step_by(step as usize) {
+          // keep points inside the circle
+          if dx * dx + dy * dy <= r * r {
+            let spawn_pos = Vector2 {
+              x: mouse_pos.x + dx as f32,
+              y: mouse_pos.y + dy as f32,
+            };
+            if world.is_clear_to_spawn(spawn_pos) {
+              world.add_dot(spawn_pos, brush_kind.clone());
+            }
+          }
+        }
+      }
     }
 
     // physics
@@ -56,6 +69,7 @@ fn main() {
       world.physics(SUBSTEPS, GRAVITY);
     }
 
+    // render particles
     for (idx, dot) in world.pos.iter().enumerate() {
       d.draw_circle(
         dot.x as i32,
@@ -64,5 +78,14 @@ fn main() {
         get_colour(&world.kind[idx]),
       );
     }
+
+    // draw brush outline so you can see its size
+    d.draw_circle_lines(
+      mouse_pos.x as i32,
+      mouse_pos.y as i32,
+      brush_radius,
+      Color::WHITE,
+    );
   }
 }
+
