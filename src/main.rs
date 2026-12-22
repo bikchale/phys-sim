@@ -2,6 +2,15 @@ use raylib::prelude::*;
 mod engine;
 use engine::*;
 
+fn brush_kind_as_string(kind: &ElementType) -> &str {
+  match kind {
+    &ElementType::Gas => "Gas",
+    &ElementType::StaticSolid => "StaticSolid",
+    &ElementType::Powder => "Powder",
+    &ElementType::Liquid => "Liquid",
+    &ElementType::DynamicSolid => "DynamicSolid"
+  }
+}
 fn main() {
   // --- CONSTANTS --- //
   const BOND_RADIUS: u32 = 4;
@@ -97,6 +106,9 @@ fn main() {
       brush_radius,
       Color::WHITE,
     );
+
+    // draw ui
+    d.draw_text(&format!("Paused: {} | Tool: {}", paused, brush_kind_as_string(&brush_kind)), 10, 10, 20, Color::WHITE);
   }
 }
 
