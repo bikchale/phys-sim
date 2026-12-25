@@ -1,8 +1,14 @@
 use rand::RngExt;
 use raylib::prelude::*;
 use std::collections::HashMap;
+use slotmap;
 
 use crate::engine::ElementType::{DynamicSolid, StaticSolid};
+
+// new keys
+slotmap::new_key_type! {
+  pub struct dot_key;
+}
 
 #[derive(PartialEq, Clone)]
 pub enum ElementType {
@@ -25,20 +31,20 @@ pub fn get_colour(elem: &ElementType) -> Color {
 
 pub struct World {
   // dots
-  pub pos: Vec<Vector2>,
-  pub prev_pos: Vec<Vector2>,
-  pub kind: Vec<ElementType>,
-  pub inv_mass: Vec<f32>,
-  pub temperature: Vec<f32>,
+  pub pos: slotmap::SlotMap<dot_key, Vector2>,
+  pub prev_pos: slotmap::SecondaryMap<dot_key, Vector2>,
+  pub kind: slotmap::SecondaryMap<dot_key, ElementType>,
+  pub inv_mass: slotmap::SecondaryMap<dot_key, f32>,
+  pub temperature: slotmap::SecondaryMap<dot_key, f32>,
 
   // bonds
-  pub a: Vec<usize>,
-  pub b: Vec<usize>,
+  pub a: Vec<dot_key>,
+  pub b: Vec<dot_key>,
   pub rest_length: Vec<f32>,
   pub stiffness: Vec<f32>,
 
   // map (keyed by cell coordinates of size bond_diameter)
-  pub map: HashMap<(i32, i32), Vec<usize>>,
+  pub map: HashMap<(i32, i32), Vec<dot_key>>,
   pub bond_radius: f32,
   pub bond_diameter: f32,
   pub inv_bond_diameter: f32,
@@ -49,11 +55,11 @@ impl World {
     let radius = rad as f32;
     let diameter = radius * 2.0;
     World {
-      pos: Vec::new(),
-      prev_pos: Vec::new(),
-      kind: Vec::new(),
-      inv_mass: Vec::new(),
-      temperature: Vec::new(),
+      pos: slotmap::SlotMap::with_key(),
+      prev_pos: slotmap::SecondaryMap::new(),
+      kind: slotmap::SecondaryMap::new(),
+      inv_mass: slotmap::SecondaryMap::new(),
+      temperature: slotmap::SecondaryMap::new(),
       a: Vec::new(),
       b: Vec::new(),
       rest_length: Vec::new(),
@@ -74,9 +80,9 @@ impl World {
 
   pub fn update_grid(&mut self) {
     self.map.clear();
-    for i in 0..self.pos.len() {
-      let cell = self.cell_coords(self.pos[i]);
-      self.map.entry(cell).or_default().push(i);
+    for (k, v) in &self.pos {
+      let cell = self.cell_coords(*v);
+      self.map.entry(cell).or_default().push(k);
     }
   }
 
@@ -102,19 +108,18 @@ impl World {
   }
 
   pub fn add_dot(&mut self, pos: Vector2, element: ElementType) {
-    let idx = self.pos.len();
     let is_dynamic = element == ElementType::DynamicSolid;
 
     // push new dot
-    self.pos.push(pos);
-    self.prev_pos.push(pos);
-    self.inv_mass.push(if element == ElementType::StaticSolid {
+    let key = self.pos.insert(pos);
+    self.prev_pos.insert(key, pos);
+    self.inv_mass.insert(key, if element == ElementType::StaticSolid {
       0.0
     } else {
       1.0
     });
-    self.kind.push(element);
-    self.temperature.push(22.0);
+    self.kind.insert(key, element);
+    self.temperature.insert(key, 22.0);
 
     let cell = self.cell_coords(pos);
 
@@ -141,11 +146,11 @@ impl World {
       }
 
       for other_idx in neighbors {
-        self.add_bond(idx, other_idx, 1.0);
+        self.add_bond(key, other_idx, 1.0);
       }
     }
 
-    self.map.entry(cell).or_default().push(idx);
+    self.map.entry(cell).or_default().push(key);
   }
 
   pub fn physics(&mut self, substeps: u32, gravity: f32) {
@@ -154,28 +159,28 @@ impl World {
 
     for _ in 0..substeps {
       // mmm physics
-      for idx in 0..self.pos.len() {
-        if self.kind[idx] == ElementType::StaticSolid {
+      for &key in &self.pos.keys().collect::<Vec<_>>() {
+        if self.kind[key] == ElementType::StaticSolid {
           continue;
         }
-        let vel = (self.pos[idx] - self.prev_pos[idx]) * 0.99;
-        self.prev_pos[idx] = self.pos[idx];
+        let vel = (self.pos[key] - self.prev_pos[key]) * 0.99;
+        self.prev_pos[key] = self.pos[key];
         // gas physics
-        if self.kind[idx] == ElementType::Gas {
-          self.pos[idx] += Vector2 {
+        if self.kind[key] == ElementType::Gas {
+          self.pos[key] += Vector2 {
             x: rand::random_range(-1.0..=1.0),
             y: rand::random_range(-1.0..=1.0) - 0.01, // moves upward randomly
           };
           continue;
         }
         // water physics
-        if self.kind[idx] == ElementType::Liquid {
-          self.pos[idx] += Vector2 {
+        if self.kind[key] == ElementType::Liquid {
+          self.pos[key] += Vector2 {
             x: rand::random_range(-0.1..=0.1) / substeps_f,
             y: 0.0,
           }
         }
-        self.pos[idx] += vel
+        self.pos[key] += vel
           + Vector2 {
             x: 0.0,
             y: sub_gravity,
@@ -199,20 +204,20 @@ impl World {
     let min_dist = self.bond_diameter;
     let min_dist_sq = min_dist * min_dist;
 
-    for idx in 0..self.pos.len() {
-      let pos_a = self.pos[idx];
+    for &key in &self.pos.keys().collect::<Vec<_>>() {
+      let pos_a = self.pos[key];
       let (cx, cy) = self.cell_coords(pos_a);
 
       for dx in -1..=1 {
         for dy in -1..=1 {
           if let Some(indices) = self.map.get(&(cx + dx, cy + dy)) {
             for &other_idx in indices {
-              if idx >= other_idx {
+              if key >= other_idx {
                 continue;
               }
 
               // get og vector &  dist
-              let delta = self.pos[idx] - self.pos[other_idx];
+              let delta = self.pos[key] - self.pos[other_idx];
               let dist_sq = delta.x * delta.x + delta.y * delta.y;
 
               // check if too close && not the same
@@ -222,13 +227,13 @@ impl World {
                 let normal = delta / Vector2 { x: dist, y: dist }; // puush direction
 
                 // push based on inv_mass
-                let inv_mass_a = self.inv_mass[idx];
+                let inv_mass_a = self.inv_mass[key];
                 let inv_mass_b = self.inv_mass[other_idx];
                 let total_inv_mass = inv_mass_a + inv_mass_b;
 
                 if total_inv_mass > 0.0 {
                   let push = normal * (overlap / total_inv_mass);
-                  self.pos[idx] += push * inv_mass_a;
+                  self.pos[key] += push * inv_mass_a;
                   self.pos[other_idx] -= push * inv_mass_b;
                 }
               }
@@ -239,7 +244,7 @@ impl World {
     }
   }
 
-  pub fn add_bond(&mut self, idx_a: usize, idx_b: usize, stiffness: f32) {
+  pub fn add_bond(&mut self, idx_a: dot_key, idx_b: dot_key, stiffness: f32) {
     let dist = (self.pos[idx_a] - self.pos[idx_b]).length();
     self.a.push(idx_a);
     self.b.push(idx_b);

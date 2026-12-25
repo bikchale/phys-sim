@@ -79,12 +79,12 @@ fn main() {
     }
 
     // render particles
-    for (idx, dot) in world.pos.iter().enumerate() {
+    for (key, value) in &world.pos {
       d.draw_circle(
-        dot.x as i32,
-        dot.y as i32,
+        value.x as i32,
+        value.y as i32,
         world.bond_radius,
-        get_colour(&world.kind[idx]),
+        get_colour(&world.kind[key]),
       );
     }
 
