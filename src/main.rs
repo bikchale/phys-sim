@@ -52,7 +52,7 @@ fn main() {
 
     // draw new dots in a circle
     let mouse_pos = d.get_mouse_position();
-    if d.is_mouse_button_down(MouseButton::MOUSE_BUTTON_LEFT) {
+    if d.is_mouse_button_down(MouseButton::MOUSE_BUTTON_LEFT) || d.is_mouse_button_down(MouseButton::MOUSE_BUTTON_RIGHT) {
       let step = world.bond_diameter as i32;
       let r = brush_radius as i32;
 
@@ -64,8 +64,10 @@ fn main() {
               x: mouse_pos.x + dx as f32,
               y: mouse_pos.y + dy as f32,
             };
-            if world.is_clear_to_spawn(spawn_pos) {
+            if world.is_clear_to_spawn(spawn_pos) && d.is_mouse_button_down(MouseButton::MOUSE_BUTTON_LEFT) {
               world.add_dot(spawn_pos, brush_kind.clone());
+            } else if d.is_mouse_button_down(MouseButton::MOUSE_BUTTON_RIGHT) && world.map.contains_key(&world.cell_coords(spawn_pos)) {
+              world.remove_dot(spawn_pos);
             }
           }
         }

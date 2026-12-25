@@ -153,11 +153,45 @@ impl World {
     self.map.entry(cell).or_default().push(key);
   }
 
+  pub fn remove_dot(&mut self, pos: Vector2) {
+    // remove actual dots
+    let cell_pos = self.cell_coords(pos);
+    const EMPTY_KEYS: Vec<dot_key> = Vec::new();
+    for idx in 0..self.map.get(&cell_pos).unwrap_or(&EMPTY_KEYS).len() {
+      self.pos.remove(self.map[&cell_pos][idx]);
+      self.prev_pos.remove(self.map[&cell_pos][idx]);
+      self.kind.remove(self.map[&cell_pos][idx]);
+      self.inv_mass.remove(self.map[&cell_pos][idx]);
+      self.temperature.remove(self.map[&cell_pos][idx]);
+    }
+  }
+
+  pub fn remove_bonds(&mut self) {
+    for idx in 0..self.a.len() {
+      if !self.pos.contains_key(self.a[idx]) { // if ts key doesn't exist, remove it
+        self.a.swap_remove(idx);
+        self.b.swap_remove(idx);
+        self.rest_length.swap_remove(idx);
+        self.stiffness.swap_remove(idx);
+      }
+    }
+    for idx in 0..self.b.len() {
+      if !self.pos.contains_key(self.b[idx]) { // if ts key doesn't exist, remove it
+        self.a.swap_remove(idx);
+        self.b.swap_remove(idx);
+        self.rest_length.swap_remove(idx);
+        self.stiffness.swap_remove(idx);
+      }
+    }
+  }
+
   pub fn physics(&mut self, substeps: u32, gravity: f32) {
     let substeps_f = substeps as f32;
     let sub_gravity = gravity / (substeps_f * substeps_f);
 
     for _ in 0..substeps {
+      // remove broken bonds
+      self.remove_bonds();
       // mmm physics
       for &key in &self.pos.keys().collect::<Vec<_>>() {
         if self.kind[key] == ElementType::StaticSolid {
