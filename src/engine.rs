@@ -153,16 +153,26 @@ impl World {
     self.map.entry(cell).or_default().push(key);
   }
 
-  pub fn remove_dot(&mut self, pos: Vector2) {
-    // remove actual dots
-    let cell_pos = self.cell_coords(pos);
-    const EMPTY_KEYS: Vec<dot_key> = Vec::new();
-    for idx in 0..self.map.get(&cell_pos).unwrap_or(&EMPTY_KEYS).len() {
-      self.pos.remove(self.map[&cell_pos][idx]);
-      self.prev_pos.remove(self.map[&cell_pos][idx]);
-      self.kind.remove(self.map[&cell_pos][idx]);
-      self.inv_mass.remove(self.map[&cell_pos][idx]);
-      self.temperature.remove(self.map[&cell_pos][idx]);
+  pub fn remove_dot(&mut self, key: dot_key) {
+    if let Some(pos) = self.pos.remove(key) {
+      self.prev_pos.remove(key);
+      self.kind.remove(key);
+      self.inv_mass.remove(key);
+      self.temperature.remove(key);
+
+      let cell = self.cell_coords(pos);
+      if let Some(cell_dots) = self.map.get_mut(&cell) {
+        cell_dots.retain(|&k| k != key);
+      }
+
+      for i in (0..self.a.len()).rev() {
+        if self.a[i] == key || self.b[i] == key {
+          self.a.swap_remove(i);
+          self.b.swap_remove(i);
+          self.rest_length.swap_remove(i);
+          self.stiffness.swap_remove(i);
+        }
+      }
     }
   }
 
@@ -224,7 +234,7 @@ impl World {
       for _ in 0..16 * substeps {
         self.solve_bonds();
       }
-      // self.update_grid();
+      self.update_grid();
       self.solve_collisions();
       // self.constrain_to_bounds();
     }
