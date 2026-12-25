@@ -22,6 +22,7 @@ fn main() {
   let mut brush_kind = ElementType::StaticSolid;
   let mut brush_radius: f32 = 16.0; // starting brush size
   let mut paused = false;
+  let mut show_bonds = false;
 
   let (mut rl, thread) = raylib::init()
     .size(640, 480)
@@ -36,6 +37,7 @@ fn main() {
 
     // check if pause button pressed
     if d.is_key_pressed(KeyboardKey::KEY_SPACE) { paused = !paused; }
+    if d.is_key_pressed(KeyboardKey::KEY_B) {show_bonds = !show_bonds; }
 
     // change element types for brush
     if d.is_key_pressed(KeyboardKey::KEY_A) { brush_kind = ElementType::StaticSolid; }
@@ -108,14 +110,16 @@ fn main() {
     }
 
     // render bonds
-    for idx in 0..world.a.len() {
-      d.draw_line(
-        world.pos[world.a[idx]].x as i32, 
-        world.pos[world.a[idx]].y as i32, 
-        world.pos[world.b[idx]].x as i32, 
-        world.pos[world.b[idx]].y as i32, 
-        Color::LIME
-      );
+    if show_bonds {
+      for idx in 0..world.a.len() {
+        d.draw_line(
+          world.pos[world.a[idx]].x as i32, 
+          world.pos[world.a[idx]].y as i32, 
+          world.pos[world.b[idx]].x as i32, 
+          world.pos[world.b[idx]].y as i32, 
+          Color::LIME
+        );
+      }
     }
 
     // draw brush outline so you can see its size
@@ -127,7 +131,11 @@ fn main() {
     );
 
     // draw ui
-    d.draw_text(&format!("Paused: {} | Tool: {}", paused, brush_kind_as_string(&brush_kind)), 10, 10, 20, Color::WHITE);
+    d.draw_text(&format!("Paused: {} | Tool: {} | Show bonds: {}", 
+        paused, 
+        brush_kind_as_string(&brush_kind),
+        show_bonds), 
+      10, 10, 20, Color::WHITE);
   }
 }
 
